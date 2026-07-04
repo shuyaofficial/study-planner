@@ -1,0 +1,36 @@
+:root {
+  /* 紙とインク — DESIGN.md 参照 */
+  --paper: oklch(97.5% 0.008 95);
+  --paper-raised: oklch(99% 0.005 95);
+  --ink: oklch(24% 0.015 75);
+  --ink-soft: oklch(45% 0.012 75);
+  --rule: oklch(88% 0.01 90);
+  --indigo: oklch(42% 0.085 265);
+  --indigo-hover: oklch(36% 0.09 265);
+  --indigo-soft: oklch(93% 0.02 265);
+  --marker: oklch(90% 0.12 95);
+  --red-pen: oklch(52% 0.17 25);
+  --red-pen-soft: oklch(95% 0.03 25);
+
+  --font-serif: 'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-title: clamp(1.4rem, 1.1rem + 1.2vw, 1.9rem);
+
+  --space-1: 0.375rem;
+  --space-2: 0.75rem;
+  --space-3: 1.25rem;
+  --space-4: 2rem;
+  --space-section: clamp(2rem, 1.2rem + 3vw, 3.5rem);
+
+  --radius-card: 10px;
+  --radius-btn: 8px;
+  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.04), 0 4px 16px oklch(0% 0 0 / 0.06);
+
+  --duration-fast: 150ms;
+  --duration-normal: 280ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
