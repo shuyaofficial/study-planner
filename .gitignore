@@ -25,3 +25,6 @@ dist-ssr
 
 *.tsbuildinfo
 .claude/
+
+# ローカル用ドキュメント（公開リポジトリに含めない）
+/実装レポート.html
