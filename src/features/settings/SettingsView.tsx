@@ -1,17 +1,27 @@
 import { useState } from 'react'
 import { clearAllData } from '../../lib/db'
-import { getApiKey, getModel, setApiKey, setModel } from '../../lib/settings'
+import {
+  getApiKey,
+  getConnectionMode,
+  getModel,
+  setApiKey,
+  setConnectionMode,
+  setModel,
+  type ConnectionMode,
+} from '../../lib/settings'
 import { DEFAULT_MODEL, MODELS } from '../../lib/anthropic'
 
 export default function SettingsView() {
   const [apiKeyInput, setApiKeyInput] = useState(() => getApiKey())
   const [showKey, setShowKey] = useState(false)
   const [model, setModelState] = useState(() => getModel() || DEFAULT_MODEL)
+  const [mode, setModeState] = useState<ConnectionMode>(() => getConnectionMode())
   const [notice, setNotice] = useState('')
 
   function handleSave() {
     setApiKey(apiKeyInput.trim())
     setModel(model)
+    setConnectionMode(mode)
     setNotice('保存しました。')
   }
 
@@ -24,6 +34,52 @@ export default function SettingsView() {
 
   return (
     <div>
+      <section className="section">
+        <h2>AIの接続方法</h2>
+        <div className="card">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+            <label
+              aria-label="Anthropic APIキーで接続"
+              style={{ display: 'flex', gap: '0.6em', alignItems: 'flex-start', cursor: 'pointer' }}
+            >
+              <input
+                type="radio"
+                name="connection-mode"
+                className="check"
+                checked={mode === 'api'}
+                onChange={() => setModeState('api')}
+              />
+              <span>
+                <strong>Anthropic APIキー</strong>
+                <span className="note" style={{ display: 'block' }}>
+                  公開版（GitHub Pages）やスマホで使う方法。従量課金。下のAPIキー設定が必要。
+                </span>
+              </span>
+            </label>
+            <label
+              aria-label="ローカルCLI（Claudeサブスクリプション）で接続"
+              style={{ display: 'flex', gap: '0.6em', alignItems: 'flex-start', cursor: 'pointer' }}
+            >
+              <input
+                type="radio"
+                name="connection-mode"
+                className="check"
+                checked={mode === 'local'}
+                onChange={() => setModeState('local')}
+              />
+              <span>
+                <strong>ローカルCLI（Claudeサブスクリプション）</strong>
+                <span className="note" style={{ display: 'block' }}>
+                  APIキー不要・追加課金なし。Macのターミナルでアプリのフォルダから
+                  <code> npm run local </code>を実行し、表示される
+                  <code> http://127.0.0.1:8788/study-planner/ </code>で開いた場合のみ使えます。
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
       <section className="section">
         <h2>Anthropic APIキー</h2>
         <div className="card">
@@ -73,6 +129,20 @@ export default function SettingsView() {
         </button>
         {notice && <span className="note">{notice}</span>}
       </div>
+
+      <section className="section">
+        <h2>ヘルプ</h2>
+        <div className="card">
+          <p style={{ margin: 0 }}>
+            <a href="manual.html" target="_blank" rel="noopener noreferrer">
+              📖 使い方ガイドを開く
+            </a>
+            <span className="note" style={{ display: 'block' }}>
+              セットアップから毎日の使い方・よくある質問まで
+            </span>
+          </p>
+        </div>
+      </section>
 
       <section className="section">
         <h2>データ管理</h2>

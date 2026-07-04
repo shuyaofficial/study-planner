@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { ChatMessage, Material, Plan } from '../../lib/types'
 import { addMessage, getPages, listMaterials, listPlans, newId, saveSession } from '../../lib/db'
-import { getActiveMaterialId, getApiKey, getModel } from '../../lib/settings'
-import { DEFAULT_MODEL, streamChat, toUserErrorMessage, type ChatTurn } from '../../lib/anthropic'
+import { getActiveMaterialId, getApiKey, getConnectionMode, getModel } from '../../lib/settings'
+import { DEFAULT_MODEL, runChat, toUserErrorMessage, type ChatTurn } from '../../lib/anthropic'
 import { buildContext, wrapAsSystemContext, type ContextSelection } from './contextBuilder'
 import { todayStr } from '../planner/schedule'
 import './chat.css'
@@ -100,9 +100,10 @@ export default function ChatView() {
     if (!trimmed || isBusy) return
     setError('')
 
+    const mode = getConnectionMode()
     const apiKey = getApiKey()
-    if (!apiKey) {
-      setError('APIキーが未設定です。設定タブでAnthropic APIキーを登録してください。')
+    if (mode === 'api' && !apiKey) {
+      setError('APIキーが未設定です。設定タブでAnthropic APIキーを登録するか、接続モードを「ローカルCLI」に切り替えてください。')
       return
     }
 
@@ -168,7 +169,7 @@ export default function ChatView() {
         .slice(-HISTORY_LIMIT)
         .map((m) => ({ role: m.role, content: m.content }))
 
-      const finalText = await streamChat({
+      const finalText = await runChat(mode, {
         apiKey,
         model,
         materialContext,

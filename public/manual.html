@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="学習手帳の使い方ガイド — セットアップから毎日の学習、よくある質問まで" />
+<title>使い方ガイド — 学習手帳</title>
+<style>
+  :root {
+    --paper: #f7f5ef;
+    --ink: #2e2a24;
+    --ink-soft: #75705f;
+    --rule: #ddd8ca;
+    --indigo: #3b4a7a;
+    --marker: #f4dd7c;
+    --serif: 'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 16px; line-height: 2;
+    -webkit-text-size-adjust: 100%;
+  }
+  .page { max-width: 680px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---- 表紙 ---- */
+  .cover { min-height: 88vh; display: flex; flex-direction: column; justify-content: center; }
+  .cover .small { letter-spacing: .3em; font-size: 12px; color: var(--ink-soft); }
+  .cover h1 {
+    font-family: var(--serif); font-weight: 600;
+    font-size: clamp(44px, 10vw, 76px); letter-spacing: .06em; line-height: 1.3;
+    margin: 18px 0 10px;
+  }
+  .cover .tagline { font-family: var(--serif); font-size: clamp(18px, 3.4vw, 24px); color: var(--ink); }
+  .cover .sub { color: var(--ink-soft); margin-top: 26px; font-size: 15px; max-width: 34em; }
+  .cover .down { margin-top: 48px; color: var(--ink-soft); font-size: 13px; letter-spacing: .2em; }
+
+  /* ---- セクション共通 ---- */
+  section { padding: 88px 0 0; }
+  .sec-no { font-family: var(--serif); color: var(--indigo); font-size: 15px; letter-spacing: .2em; }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(26px, 5vw, 34px); margin: 6px 0 8px; line-height: 1.5; }
+  .lede { color: var(--ink-soft); margin-bottom: 36px; }
+  hr.thin { border: none; border-top: 1px solid var(--rule); margin: 0; }
+
+  /* ---- ひとことフロー ---- */
+  .oneflow { display: flex; flex-wrap: wrap; gap: 8px 0; align-items: center; font-family: var(--serif); font-size: clamp(17px, 3.6vw, 22px); }
+  .oneflow b { background: var(--marker); padding: 2px 10px; border-radius: 6px; font-weight: 600; }
+  .oneflow .arrow { color: var(--ink-soft); padding: 0 12px; }
+
+  /* ---- 手順 ---- */
+  .way { margin: 44px 0 0; }
+  .way h3 { font-family: var(--serif); font-size: 21px; margin-bottom: 4px; }
+  .way .for { font-size: 13px; color: var(--ink-soft); letter-spacing: .05em; margin-bottom: 18px; }
+  ol.steps { list-style: none; counter-reset: n; padding: 0; }
+  ol.steps li {
+    counter-increment: n; position: relative;
+    padding: 14px 0 14px 56px; border-top: 1px solid var(--rule);
+  }
+  ol.steps li:last-child { border-bottom: 1px solid var(--rule); }
+  ol.steps li::before {
+    content: counter(n);
+    position: absolute; left: 4px; top: 16px;
+    font-family: var(--serif); font-size: 20px; color: var(--indigo);
+    width: 34px; text-align: center;
+  }
+  ol.steps b { display: block; }
+  ol.steps span { color: var(--ink-soft); font-size: 14px; line-height: 1.9; display: block; }
+  code {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .88em;
+    background: #eceadf; border-radius: 5px; padding: 1px 7px; white-space: nowrap;
+  }
+
+  /* ---- 毎日 ---- */
+  .daily { border-left: 3px solid var(--indigo); padding-left: 26px; margin-top: 8px; }
+  .daily p { margin: 18px 0; }
+  .daily .t { font-family: var(--serif); color: var(--indigo); font-size: 14px; letter-spacing: .12em; display: block; }
+  .ask { margin-top: 34px; }
+  .ask span {
+    display: inline-block; border: 1px solid var(--rule); background: #fffefb;
+    border-radius: 999px; padding: 4px 16px; font-size: 14px; margin: 4px 6px 0 0;
+  }
+
+  /* ---- タブガイド ---- */
+  table.tabs { width: 100%; border-collapse: collapse; }
+  table.tabs td { border-top: 1px solid var(--rule); padding: 14px 8px 14px 0; vertical-align: top; }
+  table.tabs tr:last-child td { border-bottom: 1px solid var(--rule); }
+  table.tabs .name { font-family: var(--serif); font-size: 18px; white-space: nowrap; width: 6em; color: var(--indigo); }
+  table.tabs .desc b { display: block; }
+  table.tabs .desc span { color: var(--ink-soft); font-size: 14px; line-height: 1.9; }
+
+  /* ---- コツ ---- */
+  .tips { display: grid; gap: 0; }
+  .tip { border-top: 1px solid var(--rule); padding: 18px 0; }
+  .tip:last-child { border-bottom: 1px solid var(--rule); }
+  .tip b { font-family: var(--serif); font-size: 17px; }
+  .tip p { color: var(--ink-soft); font-size: 14.5px; margin-top: 4px; }
+
+  /* ---- FAQ ---- */
+  details { border-top: 1px solid var(--rule); }
+  details:last-of-type { border-bottom: 1px solid var(--rule); }
+  summary {
+    cursor: pointer; list-style: none; padding: 16px 30px 16px 0; position: relative; font-weight: 600;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '＋'; position: absolute; right: 4px; color: var(--indigo); font-family: var(--serif); }
+  details[open] summary::after { content: '－'; }
+  details .a { padding: 0 0 18px; color: var(--ink-soft); font-size: 15px; }
+  details .a code { white-space: normal; }
+
+  footer { margin-top: 100px; padding: 30px 0 60px; border-top: 2px solid var(--ink);
+           font-size: 13px; color: var(--ink-soft); }
+  footer a { color: var(--indigo); }
+  .backtoapp { display: inline-block; background: var(--indigo); color: #fff; text-decoration: none;
+               padding: 12px 30px; border-radius: 10px; font-weight: 600; margin-top: 40px; }
+
+  @media print {
+    .cover { min-height: auto; padding-top: 60px; }
+    details { border: none; } details .a { display: block; }
+    .backtoapp { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ================= 表紙 ================= -->
+  <header class="cover">
+    <p class="small">STUDY PLANNER — USER GUIDE</p>
+    <h1>学習手帳<br>使い方ガイド</h1>
+    <p class="tagline">教材を、毎日の一歩に変える。</p>
+    <p class="sub">
+      教材PDFをひとつ入れると、あなたの期限に合わせた日割り計画ができます。
+      毎日やることはひとつだけ——「今日の範囲」を終えて、チェックを付ける。
+      つまずいたら、教材を読んでいるAIに聞いてください。
+    </p>
+    <p class="down">↓ スクロールして始める</p>
+  </header>
+
+  <!-- ================= 0. 全体像 ================= -->
+  <section>
+    <p class="sec-no">01</p>
+    <h2>覚えることは、この一行だけ</h2>
+    <p class="lede">アプリの全機能は、この流れの上に乗っています。</p>
+    <p class="oneflow">
+      <b>PDFを入れる</b><span class="arrow">→</span>
+      <b>計画ができる</b><span class="arrow">→</span>
+      <b>毎日チェック</b><span class="arrow">→</span>
+      <b>迷ったらAIに聞く</b>
+    </p>
+  </section>
+
+  <!-- ================= 1. はじめる ================= -->
+  <section>
+    <p class="sec-no">02</p>
+    <h2>はじめる — 2つの方法</h2>
+    <p class="lede">どちらか片方でOK。両方設定して使い分けることもできます。</p>
+
+    <div class="way">
+      <h3>A. どこでも使う（スマホ・共有URL）</h3>
+      <p class="for">向いている人: 外出先やiPhoneでも使いたい。API従量課金（1回の質問で数円程度）でOK</p>
+      <ol class="steps">
+        <li><b>アプリを開く</b><span><a href="https://shuyaofficial.github.io/study-planner/">shuyaofficial.github.io/study-planner</a> — iPhoneなら共有メニューから「ホーム画面に追加」でアプリ化できます</span></li>
+        <li><b>APIキーを発行する</b><span><a href="https://platform.claude.com/" rel="noopener noreferrer">platform.claude.com</a> にログインし、API Keys から新規作成（<code>sk-ant-…</code>）</span></li>
+        <li><b>設定タブに貼り付ける</b><span>接続方法は「Anthropic APIキー」のまま、キーを入力して保存。キーはこの端末の中にだけ保存されます</span></li>
+      </ol>
+    </div>
+
+    <div class="way">
+      <h3>B. Macで使う（Claudeサブスク・追加費用なし）</h3>
+      <p class="for">向いている人: Claude Pro/Max加入済みで、自宅のMacで学習する。APIキー不要</p>
+      <ol class="steps">
+        <li><b>ターミナルでアプリを起動する</b><span>アプリのフォルダで <code>npm run local</code> を実行（初回のみ先に <code>npm install</code>）</span></li>
+        <li><b>表示されたURLを開く</b><span><code>http://127.0.0.1:8788/study-planner/</code> — ブックマークしておくと次から一発です</span></li>
+        <li><b>設定タブで「ローカルCLI」を選ぶ</b><span>保存すれば完了。AIへの質問はサブスクリプションの範囲内で動きます</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ================= 2. 最初の計画 ================= -->
+  <section>
+    <p class="sec-no">03</p>
+    <h2>最初の計画を作る</h2>
+    <p class="lede">ここまでできれば、あとは毎日回すだけです。</p>
+    <ol class="steps">
+      <li><b>「教材」タブでPDFを追加</b><span>ページ数・目次・本文をこの端末の中で解析します。ファイルはどこにもアップロードされません</span></li>
+      <li><b>「計画」タブで条件を入れる</b><span>開始日・目標期間・周回数・1日の学習時間・週の学習日数。迷ったら初期値のままで</span></li>
+      <li><b>「この条件で計画を生成」</b><span>日割り表が完成。1周目にじっくり、2周目・3周目は速く回る配分になっています</span></li>
+    </ol>
+  </section>
+
+  <!-- ================= 3. 毎日 ================= -->
+  <section>
+    <p class="sec-no">04</p>
+    <h2>毎日の3分</h2>
+    <p class="lede">続けるコツは、アプリに費やす時間を最小にすることです。</p>
+    <div class="daily">
+      <p><span class="t">開いたら</span>「計画」タブに今日の範囲が出ています。例:「2周目 p.34–52 / 目安120分」</p>
+      <p><span class="t">学んだら</span>その行のチェックを付ける。周回リングが進みます</p>
+      <p><span class="t">つまずいたら</span>「今日の範囲をチャットで学ぶ」を押す。AIは今日の範囲を読んだ状態で待っています</p>
+      <p><span class="t">遅れたら</span>「リスケ」を押すだけ。未完了分が今日以降に並び直します。自分を責める必要はありません</p>
+    </div>
+    <div class="ask">
+      <p class="lede" style="margin-bottom: 8px;">チャットのワンタップ指示:</p>
+      <span>今日の範囲をわかりやすく解説して</span>
+      <span>小テストを5問出して</span>
+      <span>要点を箇条書きでまとめて</span>
+    </div>
+  </section>
+
+  <!-- ================= 4. 画面ガイド ================= -->
+  <section>
+    <p class="sec-no">05</p>
+    <h2>5つのタブ</h2>
+    <p class="lede">迷子になったら、ここに戻ってきてください。</p>
+    <table class="tabs">
+      <tr><td class="name">計画</td><td class="desc"><b>今日の範囲と日割り表</b><span>チェック・周回リング・リスケ。条件を変えての作り直しもここから</span></td></tr>
+      <tr><td class="name">教材</td><td class="desc"><b>PDFの追加と管理</b><span>複数の教材を登録できます。「使う」で切替。削除すると計画も一緒に消えます</span></td></tr>
+      <tr><td class="name">チャット</td><td class="desc"><b>教材を知っているAIと対話</b><span>参照範囲は「今日の範囲／ページ指定／質問から自動選択」を切替可能。会話は自動保存</span></td></tr>
+      <tr><td class="name">ログ</td><td class="desc"><b>過去の対話の検索と振り返り</b><span>JSONエクスポート／インポート、AIによる苦手分析もここ</span></td></tr>
+      <tr><td class="name">設定</td><td class="desc"><b>接続方法・APIキー・モデル</b><span>データの全削除もここから（二重確認あり）</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ================= 5. コツ ================= -->
+  <section>
+    <p class="sec-no">06</p>
+    <h2>上手に使うコツ</h2>
+    <p class="lede">1週間使ってみてから読み返すと効きます。</p>
+    <div class="tips">
+      <div class="tip"><b>モデルは使い分ける</b><p>普段はSonnet。単語の確認程度ならHaiku（速くて安い）。どうしても腹落ちしない難所だけOpus。設定タブでいつでも切替できます。</p></div>
+      <div class="tip"><b>小テストは「解いてから」答え合わせ</b><p>AIは問題を先に全部出し、解答は最後にまとめる約束になっています。スクロールを我慢して、まず自力で解くのが効きます。</p></div>
+      <div class="tip"><b>週に一度、苦手分析</b><p>ログタブの「苦手分野をAI分析」。あなたの質問履歴から弱点トップ3と今週の重点を出してくれます。質問すればするほど精度が上がります。</p></div>
+      <div class="tip"><b>ログは月一でエクスポート</b><p>データはすべてブラウザの中にあります。ブラウザのサイトデータ削除で消えるため、ログタブからJSONで書き出しておくと安心です。</p></div>
+    </div>
+  </section>
+
+  <!-- ================= 6. FAQ ================= -->
+  <section>
+    <p class="sec-no">07</p>
+    <h2>よくある質問</h2>
+    <p class="lede">タップで開きます。</p>
+
+    <details>
+      <summary>データはどこに保存される？誰かに見られない？</summary>
+      <div class="a">教材PDF・計画・チャットログ・APIキーは、すべて<b>この端末のブラウザの中</b>だけに保存されます。サーバーはありません。外部に出るのは、チャット送信時の「参照範囲の教材抜粋」がAnthropicのAPIに送られる分だけです（アプリ側で通信先をAnthropic以外に向けられない設定にしてあります）。</div>
+    </details>
+    <details>
+      <summary>お金はどれくらいかかる？</summary>
+      <div class="a">方法B（Macでサブスク利用）なら追加費用ゼロです。方法A（APIキー）は従量課金ですが、教材抜粋をキャッシュして節約する設計で、Sonnetでの通常の質問1回は数円程度。抜粋は3万字で頭打ちになるので暴走しません。</div>
+    </details>
+    <details>
+      <summary>スマホでも使える？</summary>
+      <div class="a">使えます（方法A）。SafariやChromeで開いて「ホーム画面に追加」すればアプリのように起動でき、計画やログの閲覧はオフラインでも動きます。なお端末ごとにデータは別なので、続きを別端末で見たい場合はログのエクスポート／インポートで持ち運べます。</div>
+    </details>
+    <details>
+      <summary>PDFを入れたのに「目次なし」になる／チャットが教材を読めていない</summary>
+      <div class="a">目次（しおり）が埋め込まれていないPDFでは章情報は取れませんが、計画生成には支障ありません。一方、<b>スキャンした画像だけのPDF</b>は本文テキストを取り出せないため、チャットが教材を参照できません。その場合はOCR済みのPDFを使ってください。</div>
+    </details>
+    <details>
+      <summary>計画どおりに進まなかった</summary>
+      <div class="a">計画タブの「リスケ」を押してください。終わった分はそのまま、残りだけが今日から並び直されます。ペース自体が合わないと感じたら「条件を変えて作り直す」で期間や学習時間を調整しましょう（チェック履歴はリセットされます）。</div>
+    </details>
+    <details>
+      <summary>「APIキーが無効です」と出る</summary>
+      <div class="a">設定タブでキーの貼り間違い（前後の空白・欠け）がないか確認してください。キーは <code>sk-ant-</code> で始まります。platform.claude.com 側でキーを失効させた場合は新しく発行し直してください。</div>
+    </details>
+    <details>
+      <summary>「ローカルCLIに接続できません」と出る</summary>
+      <div class="a">①ターミナルで <code>npm run local</code> が起動したままか、②開いているURLが <code>http://127.0.0.1:8788/study-planner/</code> か、の2点を確認してください。公開版URL（github.io）ではローカルCLIは使えません。claude CLI に未ログインの場合はターミナルで <code>claude</code> を一度起動してログインします。</div>
+    </details>
+    <details>
+      <summary>教材は複数登録できる？</summary>
+      <div class="a">できます。教材タブで追加し「使う」で切り替えます。計画は教材ごとに1つ持てます。</div>
+    </details>
+
+    <a class="backtoapp" href="./">アプリに戻る</a>
+  </section>
+
+  <footer>
+    <p>学習手帳 — Study Planner ／ <a href="https://shuyaofficial.github.io/study-planner/">アプリ</a> ・ <a href="https://github.com/shuyaofficial/study-planner" rel="noopener noreferrer">ソースコード</a></p>
+    <p>データはあなたの端末に。学習はあなたのペースで。</p>
+  </footer>
+
+</div>
+</body>
+</html>

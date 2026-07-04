@@ -1,0 +1,210 @@
+// 学習手帳 ローカルモード サーバー
+//
+// 目的: Anthropic APIキーの従量課金ではなく、手元の Claude サブスクリプション
+// （claude CLI のログイン認証）でAIチャットを動かす。
+//
+//   npm run local  →  http://127.0.0.1:8788/study-planner/ を開く
+//                     →  設定タブで「ローカルCLI」を選ぶ
+//
+// 仕組み:
+//   - ビルド済み dist/ を静的配信（アプリ本体と /chat が同一オリジンになり、CSPもそのまま通る）
+//   - POST /chat が claude CLI をヘッドレス起動（-p --output-format stream-json）し、
+//     テキスト差分を NDJSON でストリーミングで返す
+//   - 127.0.0.1 バインドのみ。外部からはアクセス不可。APIキーは一切不要。
+import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { extname, join, normalize, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HOST = '127.0.0.1'
+const PORT = Number(process.env.PORT || 8788)
+const BASE = '/study-planner'
+const DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist')
+const CLI_TIMEOUT_MS = 5 * 60 * 1000
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.pdf': 'application/pdf',
+  '.map': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+const CLI_MODELS = new Set(['sonnet', 'opus', 'haiku'])
+
+function send(res, status, body, type = 'text/plain; charset=utf-8') {
+  res.writeHead(status, { 'content-type': type })
+  res.end(body)
+}
+
+function readBody(req, limitBytes = 2 * 1024 * 1024) {
+  return new Promise((resolvePromise, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limitBytes) {
+        reject(new Error('request too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolvePromise(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+}
+
+function handleChat(req, res) {
+  return readBody(req).then((raw) => {
+    let payload
+    try {
+      payload = JSON.parse(raw)
+    } catch {
+      return send(res, 400, JSON.stringify({ t: 'error', message: 'invalid JSON' }), 'application/json')
+    }
+    const prompt = typeof payload.prompt === 'string' ? payload.prompt : ''
+    const system = typeof payload.system === 'string' ? payload.system : ''
+    const model = CLI_MODELS.has(payload.model) ? payload.model : 'sonnet'
+    if (!prompt.trim()) {
+      return send(res, 400, JSON.stringify({ t: 'error', message: 'empty prompt' }), 'application/json')
+    }
+
+    res.writeHead(200, {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-cache',
+    })
+    const emit = (obj) => res.write(`${JSON.stringify(obj)}\n`)
+
+    const args = [
+      '-p',
+      '--output-format', 'stream-json',
+      '--include-partial-messages',
+      '--verbose',
+      '--model', model,
+      '--max-turns', '1',
+    ]
+    if (system) args.push('--append-system-prompt', system)
+
+    const child = spawn('claude', args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    const timer = setTimeout(() => child.kill('SIGKILL'), CLI_TIMEOUT_MS)
+    let sawDelta = false
+    let sawResult = false
+    let stderrTail = ''
+    let lineBuffer = ''
+
+    req.on('close', () => child.kill('SIGKILL')) // ブラウザ側の中断でCLIも止める
+
+    child.stdin.write(prompt)
+    child.stdin.end()
+
+    child.stdout.on('data', (chunk) => {
+      lineBuffer += chunk.toString('utf8')
+      const lines = lineBuffer.split('\n')
+      lineBuffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (!line.trim()) continue
+        let event
+        try {
+          event = JSON.parse(line)
+        } catch {
+          continue
+        }
+        if (event.type === 'stream_event') {
+          const delta = event.event?.delta
+          if (event.event?.type === 'content_block_delta' && delta?.type === 'text_delta' && delta.text) {
+            sawDelta = true
+            emit({ t: 'delta', text: delta.text })
+          }
+        } else if (event.type === 'result') {
+          sawResult = true
+          if (event.subtype === 'success') {
+            // 部分イベントが一切来ないCLIバージョンへのフォールバック
+            if (!sawDelta && typeof event.result === 'string' && event.result) {
+              emit({ t: 'delta', text: event.result })
+            }
+            emit({ t: 'done' })
+          } else {
+            emit({ t: 'error', message: `claude CLI がエラーを返しました（${event.subtype ?? 'unknown'}）` })
+          }
+        }
+      }
+    })
+
+    child.stderr.on('data', (chunk) => {
+      stderrTail = (stderrTail + chunk.toString('utf8')).slice(-500)
+    })
+
+    child.on('error', () => {
+      emit({ t: 'error', message: 'claude CLI を起動できませんでした。claude コマンドがインストールされているか確認してください。' })
+      clearTimeout(timer)
+      res.end()
+    })
+
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (!sawResult) {
+        emit({
+          t: 'error',
+          message: `claude CLI が応答せず終了しました（exit ${code}）。${stderrTail ? ` 詳細: ${stderrTail.trim()}` : ''}`,
+        })
+      }
+      res.end()
+    })
+  })
+}
+
+function serveStatic(req, res) {
+  const url = new URL(req.url, `http://${HOST}:${PORT}`)
+  let pathname = decodeURIComponent(url.pathname)
+  if (pathname === '/' || pathname === BASE || pathname === `${BASE}/`) {
+    pathname = `${BASE}/index.html`
+  }
+  if (!pathname.startsWith(`${BASE}/`)) {
+    res.writeHead(302, { location: `${BASE}/` })
+    return res.end()
+  }
+  const relative = pathname.slice(BASE.length + 1)
+  const filePath = normalize(join(DIST, relative))
+  if (!filePath.startsWith(DIST + sep) && filePath !== DIST) {
+    return send(res, 403, 'forbidden')
+  }
+  let target = filePath
+  if (!existsSync(target) || statSync(target).isDirectory()) {
+    // SPA: 不明パスは index.html にフォールバック
+    target = join(DIST, 'index.html')
+    if (!existsSync(target)) {
+      return send(res, 404, 'dist/ がありません。先に npm run build を実行してください。')
+    }
+  }
+  res.writeHead(200, { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' })
+  createReadStream(target).pipe(res)
+}
+
+createServer((req, res) => {
+  try {
+    if (req.method === 'POST' && req.url === '/chat') {
+      handleChat(req, res).catch(() => send(res, 500, 'chat error'))
+      return
+    }
+    if (req.url === '/health') {
+      return send(res, 200, JSON.stringify({ ok: true, mode: 'local-cli' }), 'application/json')
+    }
+    if (req.method !== 'GET') return send(res, 405, 'method not allowed')
+    serveStatic(req, res)
+  } catch {
+    send(res, 500, 'server error')
+  }
+}).listen(PORT, HOST, () => {
+  console.log('')
+  console.log('  学習手帳 ローカルモード（Claudeサブスクで動作・APIキー不要）')
+  console.log(`  → http://${HOST}:${PORT}${BASE}/ を開き、設定タブで「ローカルCLI」を選択`)
+  console.log('')
+})

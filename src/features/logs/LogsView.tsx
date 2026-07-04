@@ -14,8 +14,8 @@ import {
   saveSession,
   type LogExport,
 } from '../../lib/db'
-import { getApiKey, getModel } from '../../lib/settings'
-import { DEFAULT_MODEL, streamChat, toUserErrorMessage } from '../../lib/anthropic'
+import { getApiKey, getConnectionMode, getModel } from '../../lib/settings'
+import { DEFAULT_MODEL, runChat, toUserErrorMessage } from '../../lib/anthropic'
 
 const ANALYSIS_MESSAGE_LIMIT = 100
 
@@ -127,9 +127,10 @@ export default function LogsView() {
 
   async function runWeakPointAnalysis() {
     setError('')
+    const mode = getConnectionMode()
     const apiKey = getApiKey()
-    if (!apiKey) {
-      setError('APIキーが未設定です。設定タブで登録してください。')
+    if (mode === 'api' && !apiKey) {
+      setError('APIキーが未設定です。設定タブで登録するか、接続モードを「ローカルCLI」に切り替えてください。')
       return
     }
     const all = await getAllMessages()
@@ -154,7 +155,7 @@ ${questions.join('\n')}`
     let acc = ''
     try {
       const model = getModel() || DEFAULT_MODEL
-      const finalText = await streamChat({
+      const finalText = await runChat(mode, {
         apiKey,
         model,
         materialContext: null,

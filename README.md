@@ -26,12 +26,25 @@
 
 ## 使い方
 
-1. https://platform.claude.com/ でAnthropic APIキーを発行
-2. アプリの**設定**タブでAPIキーを登録（モデルも選択可: Sonnet 5 / Haiku 4.5 / Opus 4.8）
-3. **教材**タブで教材PDFを追加
-4. **計画**タブで期間・周回数・1日の学習時間を入れて計画を生成
-5. 毎日「今日の学習」を確認 → 完了したらチェック → わからない所は**チャット**へ
-6. **ログ**タブで振り返り・苦手分析
+📖 **[使い方ガイド（manual.html）](https://shuyaofficial.github.io/study-planner/manual.html)** にセットアップから毎日の使い方・FAQまでまとめてあります。
+
+AIへの接続は2方式:
+
+| 方式 | 使う場所 | 費用 | 設定 |
+|---|---|---|---|
+| **A. Anthropic APIキー** | 公開URL・スマホ | API従量課金 | 設定タブにキーを登録 |
+| **B. ローカルCLI（サブスク）** | 自分のMac | 追加費用なし（Claude Pro/Max枠内） | `npm run local` → 設定タブで「ローカルCLI」 |
+
+### B. ローカルCLIモードの仕組み
+
+```
+ブラウザ(学習手帳) ── POST /chat（同一オリジン） ──▶ local-bridge/server.mjs
+                                                        └─ claude -p --output-format stream-json（サブスク認証）
+```
+
+- `npm run local` がビルド済みアプリの配信と `/chat` ブリッジを 127.0.0.1:8788 で起動
+- ブリッジが claude CLI をヘッドレス実行し、応答をストリーミングで返す（APIキー不要）
+- 127.0.0.1バインドのみ・外部公開なし。claude CLI に未ログインの場合は一度 `claude` を起動してログインしておく
 
 ## 開発
 

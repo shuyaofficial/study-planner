@@ -5,6 +5,19 @@
 const KEY_API_KEY = 'studyPlanner.apiKey'
 const KEY_MODEL = 'studyPlanner.model'
 const KEY_ACTIVE_MATERIAL = 'studyPlanner.activeMaterialId'
+const KEY_CONNECTION_MODE = 'studyPlanner.connectionMode'
+
+// 'api'   = Anthropic APIキーで直接呼ぶ（公開版・スマホでも使える）
+// 'local' = 同一オリジンの /chat 経由で claude CLI（サブスク）を使う（npm run local 時のみ）
+export type ConnectionMode = 'api' | 'local'
+
+export function getConnectionMode(): ConnectionMode {
+  return localStorage.getItem(KEY_CONNECTION_MODE) === 'local' ? 'local' : 'api'
+}
+
+export function setConnectionMode(mode: ConnectionMode): void {
+  localStorage.setItem(KEY_CONNECTION_MODE, mode)
+}
 
 export function getApiKey(): string {
   return localStorage.getItem(KEY_API_KEY) ?? ''

@@ -112,3 +112,93 @@ export function toUserErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   return '不明なエラーが発生しました。'
 }
+
+/* --- ローカルCLIモード（Claudeサブスクで動作） ---
+   npm run local が立てる同一オリジンの /chat に投げ、ブリッジが claude CLI を
+   ヘッドレス実行してNDJSONでテキスト差分を返す。APIキー不要。 */
+
+const LOCAL_BRIDGE_HINT =
+  'ローカルCLIに接続できません。ターミナルでアプリのフォルダから `npm run local` を実行し、表示される http://127.0.0.1:8788/study-planner/ を開いた画面で使ってください。'
+
+function toCliModel(modelId: string): 'sonnet' | 'opus' | 'haiku' {
+  if (modelId.includes('haiku')) return 'haiku'
+  if (modelId.includes('opus')) return 'opus'
+  return 'sonnet'
+}
+
+function renderHistoryAsPrompt(history: ChatTurn[]): string {
+  if (history.length <= 1) return history[0]?.content ?? ''
+  const lines = history.map(
+    (turn) => `${turn.role === 'user' ? '【ユーザー】' : '【AI（過去のあなたの返答）】'}\n${turn.content}`,
+  )
+  return `これまでの会話の続きです。最後のユーザー発言に返答してください。\n\n${lines.join('\n\n')}`
+}
+
+export async function streamChatViaLocalCli(options: StreamChatOptions): Promise<string> {
+  const system = options.materialContext
+    ? `${BASE_SYSTEM}\n\n${options.materialContext}`
+    : BASE_SYSTEM
+
+  let response: Response
+  try {
+    response = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        prompt: renderHistoryAsPrompt(options.history),
+        system,
+        model: toCliModel(options.model),
+      }),
+      signal: options.signal,
+    })
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    throw new Error(LOCAL_BRIDGE_HINT, { cause: error })
+  }
+  if (!response.ok || !response.body) {
+    throw new Error(LOCAL_BRIDGE_HINT)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let fullText = ''
+  let finished = false
+
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      if (!line.trim()) continue
+      let event: { t?: string; text?: string; message?: string }
+      try {
+        event = JSON.parse(line) as { t?: string; text?: string; message?: string }
+      } catch {
+        continue
+      }
+      if (event.t === 'delta' && typeof event.text === 'string') {
+        fullText += event.text
+        options.onDelta(event.text)
+      } else if (event.t === 'done') {
+        finished = true
+      } else if (event.t === 'error') {
+        throw new Error(event.message || 'ローカルCLIでエラーが発生しました。')
+      }
+    }
+  }
+  if (!finished && !fullText) {
+    throw new Error('ローカルCLIから応答が得られませんでした。')
+  }
+  return fullText
+}
+
+/** 接続モードに応じてAPI直叩き / ローカルCLIを振り分ける入口 */
+export async function runChat(
+  mode: 'api' | 'local',
+  options: StreamChatOptions,
+): Promise<string> {
+  return mode === 'local' ? streamChatViaLocalCli(options) : streamChat(options)
+}
