@@ -83,15 +83,33 @@ function handleChat(req, res) {
     })
     const emit = (obj) => res.write(`${JSON.stringify(obj)}\n`)
 
+    // claude -p は既定で「ツール付きエージェント」として動く。学習チャットは素の回答だけが
+    // 欲しいので、次の4点でプレーンなLLMとして即答させる:
+    //   1) --system-prompt で既定のエージェント用プロンプトを「置換」する。
+    //      （--append-system-prompt だと Claude Code のエージェント枠組みが残り、
+    //        「まずデータを探します」とツールを呼びに行って --max-turns で打ち切られ error_max_turns になる）
+    //   2) --disallowedTools で内蔵ツールを全拒否（ファイル/コマンド実行をさせない）。
+    //   3) --strict-mcp-config で --mcp-config 未指定＝ユーザーのMCPサーバー（Obsidian/メール等）を
+    //      一切読み込ませない（学習チャットが手元の別データに触れないようにする・プライバシー）。
+    //   4) 万一ツールを試みても行き止まりで復帰できるよう max-turns に少し余裕を持たせる。
+    const DEFAULT_SYSTEM =
+      'あなたは学習サポートAIです。ユーザーの学習を、初学者にもわかりやすく簡潔に手伝ってください。出力はMarkdownで整形します。'
+    const NO_TOOLS = [
+      'Bash', 'Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'LS',
+      'Task', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TodoWrite',
+    ]
     const args = [
       '-p',
       '--output-format', 'stream-json',
       '--include-partial-messages',
       '--verbose',
       '--model', model,
-      '--max-turns', '1',
+      '--max-turns', '6',
+      '--strict-mcp-config',
+      '--system-prompt', system || DEFAULT_SYSTEM,
+      // variadic フラグ（後続の argv を全て取り込む）は最後に置く。プロンプトは stdin 経由なので競合しない。
+      '--disallowedTools', ...NO_TOOLS,
     ]
-    if (system) args.push('--append-system-prompt', system)
 
     const child = spawn('claude', args, { stdio: ['pipe', 'pipe', 'pipe'] })
     const timer = setTimeout(() => child.kill('SIGKILL'), CLI_TIMEOUT_MS)
