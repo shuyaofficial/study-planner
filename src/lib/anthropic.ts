@@ -36,7 +36,11 @@ export interface StreamChatOptions {
   onDelta: (text: string) => void
   signal?: AbortSignal
   systemPrompt?: string
+  // 図中心ページのOCR画像（JPEG data部のみ）。APIモードのみ対応、最大3枚まで最終ユーザー発言に添付する。
+  images?: { base64: string }[]
 }
+
+const MAX_IMAGES = 3
 
 type SdkModule = typeof import('@anthropic-ai/sdk')
 let sdkPromise: Promise<SdkModule> | null = null
@@ -67,6 +71,37 @@ function friendlyMessage(Anthropic: SdkModule['default'], error: unknown): strin
   return '不明なエラーが発生しました。'
 }
 
+/**
+ * history を Anthropic の messages 形式に変換する。
+ * images が渡された場合のみ、最後のユーザー発言の content を配列化して画像ブロックを付ける
+ * （それ以外のターンや images 未指定時は従来どおり文字列のまま＝挙動を変えない）。
+ */
+function buildMessages(
+  history: ChatTurn[],
+  images: { base64: string }[] | undefined,
+): AnthropicType.MessageParam[] {
+  if (!images || images.length === 0) {
+    return history.map((turn) => ({ role: turn.role, content: turn.content }))
+  }
+
+  const lastUserIndex = history.map((turn) => turn.role).lastIndexOf('user')
+  const imageBlocks: AnthropicType.ImageBlockParam[] = images.slice(0, MAX_IMAGES).map((img) => ({
+    type: 'image',
+    source: { type: 'base64', media_type: 'image/jpeg', data: img.base64 },
+  }))
+
+  return history.map((turn, index) => {
+    if (index !== lastUserIndex) {
+      return { role: turn.role, content: turn.content }
+    }
+    const content: AnthropicType.ContentBlockParam[] = [
+      { type: 'text', text: turn.content },
+      ...imageBlocks,
+    ]
+    return { role: turn.role, content }
+  })
+}
+
 export async function streamChat(options: StreamChatOptions): Promise<string> {
   const { default: Anthropic } = await loadSdk()
   const client = new Anthropic({
@@ -93,7 +128,7 @@ export async function streamChat(options: StreamChatOptions): Promise<string> {
         model: options.model,
         max_tokens: 16000,
         system,
-        messages: options.history.map((turn) => ({ role: turn.role, content: turn.content })),
+        messages: buildMessages(options.history, options.images),
       },
       { signal: options.signal },
     )
@@ -137,6 +172,8 @@ function renderHistoryAsPrompt(history: ChatTurn[]): string {
 }
 
 export async function streamChatViaLocalCli(options: StreamChatOptions): Promise<string> {
+  // claude CLI のヘッドレス実行はテキストのみのプロンプトしか渡せないため、
+  // options.images は意図的に無視する（Vision添付はAPIモード専用）。
   const base = options.systemPrompt ?? BASE_SYSTEM
   const system = options.materialContext ? `${base}\n\n${options.materialContext}` : base
 

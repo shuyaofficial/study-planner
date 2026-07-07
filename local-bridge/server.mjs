@@ -13,15 +13,20 @@
 //   - 127.0.0.1 バインドのみ。外部からはアクセス不可。APIキーは一切不要。
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { homedir } from 'node:os'
 
 const HOST = '127.0.0.1'
 const PORT = Number(process.env.PORT || 8788)
 const BASE = '/study-planner'
 const DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist')
 const CLI_TIMEOUT_MS = 5 * 60 * 1000
+
+// 教材（OCR済みスキャンPDF）読み取り用ルート。これ以外の場所には出られない（パストラバーサル対策）。
+const LIBRARY_ROOT = resolve(process.env.STUDY_LIBRARY_ROOT || join(homedir(), 'Documents', '本'))
+const LIBRARY_SCAN_MAX_DEPTH = 3
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -42,6 +47,133 @@ const CLI_MODELS = new Set(['sonnet', 'opus', 'haiku'])
 function send(res, status, body, type = 'text/plain; charset=utf-8') {
   res.writeHead(status, { 'content-type': type })
   res.end(body)
+}
+
+function sendJson(res, status, obj) {
+  send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8')
+}
+
+// dir が LIBRARY_ROOT の内側に実在するかを検証し、正規化済みの絶対パスを返す。
+// 範囲外・存在しない場合は null（呼び出し側は 403/404 を返す）。
+function resolveLibraryDir(dir) {
+  if (typeof dir !== 'string' || !dir) return null
+  const normalized = normalize(dir)
+  if (!existsSync(normalized)) return null
+  let real
+  try {
+    real = realpathSync(normalized)
+  } catch {
+    return null
+  }
+  if (real !== LIBRARY_ROOT && !real.startsWith(LIBRARY_ROOT + sep)) return null
+  return real
+}
+
+// 先頭の frontmatter（---\n...\n---\n）を取り除いて本文だけを返す。
+function stripFrontmatter(raw) {
+  const match = raw.match(/^---\n[\s\S]*?\n---\n?/)
+  return match ? raw.slice(match[0].length).replace(/^\n/, '') : raw
+}
+
+function pageImagePath(bookDir, page) {
+  const padded = String(page).padStart(3, '0')
+  return join(bookDir, '_index', 'pages', `p${padded}.jpg`)
+}
+
+function handleMaterial(req, res, query) {
+  const dir = resolveLibraryDir(query.get('dir'))
+  if (!query.get('dir')) return sendJson(res, 400, { error: 'dir is required' })
+  if (!dir) return sendJson(res, 403, { error: 'dir is outside the library root' })
+
+  const manifestPath = join(dir, '_index', 'manifest.json')
+  if (!existsSync(manifestPath)) return sendJson(res, 404, { error: 'manifest.json not found' })
+
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    const records = Array.isArray(manifest.records) ? manifest.records : []
+    const pages = records.map((rec) => {
+      const textPath = join(dir, '_index', rec.text_file ?? `text/p${String(rec.page).padStart(3, '0')}.md`)
+      let body = ''
+      if (existsSync(textPath)) {
+        body = stripFrontmatter(readFileSync(textPath, 'utf8'))
+      }
+      return {
+        pageNumber: rec.page,
+        text: body,
+        lowText: rec.low_text === true,
+        title: rec.title,
+        tags: rec.tags,
+      }
+    })
+    const name = typeof manifest.pdf === 'string' ? manifest.pdf.replace(/\.pdf$/i, '') : dir.split(sep).pop()
+    const bundle = {
+      app: 'study-planner',
+      kind: 'material-bundle',
+      version: 1,
+      name,
+      pageCount: manifest.pages,
+      chapters: [],
+      pages,
+    }
+    return sendJson(res, 200, bundle)
+  } catch {
+    return sendJson(res, 500, { error: 'failed to read material' })
+  }
+}
+
+function handlePageImage(req, res, query) {
+  const dir = resolveLibraryDir(query.get('dir'))
+  if (!query.get('dir')) return sendJson(res, 400, { error: 'dir is required' })
+  if (!dir) return sendJson(res, 403, { error: 'dir is outside the library root' })
+
+  const page = Number(query.get('page'))
+  if (!Number.isInteger(page) || page < 1) return sendJson(res, 400, { error: 'page must be a positive integer' })
+
+  const imagePath = pageImagePath(dir, page)
+  if (!existsSync(imagePath)) return sendJson(res, 404, { error: 'page image not found' })
+
+  res.writeHead(200, { 'content-type': 'image/jpeg' })
+  createReadStream(imagePath).pipe(res)
+}
+
+// LIBRARY_ROOT 配下を数階層だけ走査し、_index/manifest.json を持つフォルダを教材として列挙する。
+function scanLibrary(rootDir, depthRemaining) {
+  const found = []
+  if (depthRemaining < 0) return found
+  let entries
+  try {
+    entries = readdirSync(rootDir, { withFileTypes: true })
+  } catch {
+    return found
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === '__pycache__') continue
+    const childDir = join(rootDir, entry.name)
+    const manifestPath = join(childDir, '_index', 'manifest.json')
+    if (existsSync(manifestPath)) {
+      try {
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+        found.push({ dir: childDir, name: entry.name, pageCount: manifest.pages })
+      } catch {
+        // 壊れた manifest はスキップ
+      }
+      continue // 教材フォルダの内側（_index など）はさらに掘らない
+    }
+    if (depthRemaining > 0) {
+      found.push(...scanLibrary(childDir, depthRemaining - 1))
+    }
+  }
+  return found
+}
+
+function handleLibrary(req, res) {
+  try {
+    const items = existsSync(LIBRARY_ROOT) ? scanLibrary(LIBRARY_ROOT, LIBRARY_SCAN_MAX_DEPTH) : []
+    return sendJson(res, 200, items)
+  } catch {
+    return sendJson(res, 500, { error: 'failed to scan library' })
+  }
 }
 
 function readBody(req, limitBytes = 2 * 1024 * 1024) {
@@ -216,6 +348,12 @@ createServer((req, res) => {
       return send(res, 200, JSON.stringify({ ok: true, mode: 'local-cli' }), 'application/json')
     }
     if (req.method !== 'GET') return send(res, 405, 'method not allowed')
+
+    const url = new URL(req.url, `http://${HOST}:${PORT}`)
+    if (url.pathname === '/material') return handleMaterial(req, res, url.searchParams)
+    if (url.pathname === '/page-image') return handlePageImage(req, res, url.searchParams)
+    if (url.pathname === '/library') return handleLibrary(req, res)
+
     serveStatic(req, res)
   } catch {
     send(res, 500, 'server error')

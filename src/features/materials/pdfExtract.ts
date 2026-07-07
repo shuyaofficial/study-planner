@@ -5,6 +5,8 @@ export interface ExtractedPdf {
   pageCount: number
   chapters: Chapter[]
   pageTexts: string[] // index 0 = 1ページ目
+  // 全ページの本文（trim後）の合計文字数。スキャン画像PDF（文字抽出ゼロ）の検知に使う。
+  extractedChars: number
 }
 
 // pdfjs-dist は重い（~400KB）ため、PDF追加時に初めて読み込む
@@ -78,7 +80,8 @@ export async function extractPdf(
       onProgress?.(i, pageCount)
     }
     const chapters = await resolveOutline(pdf, pageCount)
-    return { pageCount, chapters, pageTexts }
+    const extractedChars = pageTexts.reduce((sum, text) => sum + text.trim().length, 0)
+    return { pageCount, chapters, pageTexts, extractedChars }
   } finally {
     await pdf.loadingTask.destroy()
   }

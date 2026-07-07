@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import type { ChatMessage, Material, Plan } from '../../lib/types'
-import { addMessage, getPages, listMaterials, listPlans, newId, saveSession } from '../../lib/db'
+import type { ChatMessage, Material, PageText, Plan } from '../../lib/types'
+import {
+  addMessage,
+  getPageImage,
+  getPageImagesByMaterial,
+  getPages,
+  listMaterials,
+  listPlans,
+  newId,
+  saveSession,
+} from '../../lib/db'
 import { getActiveMaterialId, getApiKey, getConnectionMode, getModel } from '../../lib/settings'
 import { DEFAULT_MODEL, runChat, toUserErrorMessage, type ChatTurn } from '../../lib/anthropic'
 import { buildContext, wrapAsSystemContext, type ContextSelection } from './contextBuilder'
@@ -11,6 +20,17 @@ import './chat.css'
 type ContextMode = 'today' | 'range' | 'auto' | 'none'
 
 const HISTORY_LIMIT = 20 // 直近の往復のみ送信してコストを抑える
+const MAX_VISION_IMAGES = 3
+
+const EMPTY_TEXT_WARNING =
+  '選択範囲に読めるテキストがありません。スキャンPDFの場合は教材タブで『OCR索引をインポート』してください。'
+
+interface MaterialContextResult {
+  context: string | null
+  // range/today でページ自体は存在するのに抽出テキストが空だった場合に true（スキャンPDF警告用）
+  hasUnreadableRange: boolean
+  pagesInSelection: PageText[]
+}
 
 const QUICK_ACTIONS = [
   '今日の範囲をわかりやすく解説して',
@@ -42,6 +62,9 @@ export default function ChatView() {
   const [streamingText, setStreamingText] = useState<string | null>(null)
   const [input, setInput] = useState('')
   const [error, setError] = useState('')
+  const [emptyTextWarning, setEmptyTextWarning] = useState(false)
+  const [hasPageImages, setHasPageImages] = useState(false)
+  const [useVision, setUseVision] = useState(false)
   const logEndRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -64,6 +87,30 @@ export default function ChatView() {
     return () => abortRef.current?.abort()
   }, [])
 
+  // 教材切り替え時、その教材にページ画像（OCR索引の取り込み）があるかを確認する。
+  // Vision添付は「APIモード＋画像付き教材」の組み合わせでのみ有効化する。
+  useEffect(() => {
+    let cancelled = false
+    if (!materialId) {
+      setHasPageImages(false)
+      return
+    }
+    void (async () => {
+      const images = await getPageImagesByMaterial(materialId)
+      if (!cancelled) setHasPageImages(images.length > 0)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [materialId])
+
+  // 切り替え条件を満たさなくなったら、チェック状態も安全側（オフ）に戻す
+  useEffect(() => {
+    if (getConnectionMode() !== 'api' || !hasPageImages) {
+      setUseVision(false)
+    }
+  }, [materialId, hasPageImages])
+
   useEffect(() => {
     // ユーザーが上へスクロールして読んでいる最中は自動スクロールしない
     const nearBottom =
@@ -76,13 +123,15 @@ export default function ChatView() {
   const material = materials.find((m) => m.id === materialId)
   const plan = plans.find((p) => p.materialId === materialId)
   const isBusy = streamingText !== null
+  const visionAvailable = getConnectionMode() === 'api' && hasPageImages
 
-  async function buildMaterialContext(queryText: string): Promise<string | null> {
-    if (!material || contextMode === 'none') return null
+  async function buildMaterialContext(queryText: string): Promise<MaterialContextResult> {
+    const empty: MaterialContextResult = { context: null, hasUnreadableRange: false, pagesInSelection: [] }
+    if (!material || contextMode === 'none') return empty
     let selection: ContextSelection
     if (contextMode === 'today') {
       const range = todayRangeOf(plan)
-      if (!range) return null
+      if (!range) return empty
       selection = { type: 'range', ...range }
     } else if (contextMode === 'range') {
       selection = { type: 'range', startPage: rangeStart, endPage: rangeEnd }
@@ -91,14 +140,45 @@ export default function ChatView() {
     }
     const pages = await getPages(material.id)
     const built = buildContext(pages, selection)
-    if (built.text.length === 0) return null
-    return wrapAsSystemContext(material.name, built)
+    if (built.text.length > 0) {
+      return {
+        context: wrapAsSystemContext(material.name, built),
+        hasUnreadableRange: false,
+        pagesInSelection: pages.filter((p) => built.pagesUsed.includes(p.pageNumber)),
+      }
+    }
+    // range/today で指定範囲にページ自体は存在するのにテキストが空 → スキャンPDF未OCRの疑い
+    if (selection.type === 'range') {
+      const pagesInRange = pages.filter(
+        (p) => p.pageNumber >= selection.startPage && p.pageNumber <= selection.endPage,
+      )
+      if (pagesInRange.length > 0) {
+        return { context: null, hasUnreadableRange: true, pagesInSelection: pagesInRange }
+      }
+    }
+    return empty
+  }
+
+  // 図中心（lowText）ページを優先し、なければ先頭ページから最大3枚まで画像を取得する
+  async function collectVisionImages(pages: PageText[]): Promise<{ base64: string }[]> {
+    if (!material) return []
+    const lowTextPages = pages.filter((p) => p.lowText)
+    const targetPages = (lowTextPages.length > 0 ? lowTextPages : pages)
+      .slice(0, MAX_VISION_IMAGES)
+      .map((p) => p.pageNumber)
+    const images = await Promise.all(
+      targetPages.map((pageNumber) => getPageImage(material.id, pageNumber)),
+    )
+    return images
+      .filter((img): img is NonNullable<typeof img> => img !== undefined)
+      .map((img) => ({ base64: img.jpegBase64 }))
   }
 
   async function send(text: string) {
     const trimmed = text.trim()
     if (!trimmed || isBusy) return
     setError('')
+    setEmptyTextWarning(false)
 
     const mode = getConnectionMode()
     const apiKey = getApiKey()
@@ -165,16 +245,23 @@ export default function ChatView() {
 
     try {
       const materialContext = await buildMaterialContext(trimmed)
+      if (materialContext.hasUnreadableRange) {
+        setEmptyTextWarning(true)
+      }
       const history: ChatTurn[] = nextMessages
         .slice(-HISTORY_LIMIT)
         .map((m) => ({ role: m.role, content: m.content }))
 
+      const canSendImages = mode === 'api' && useVision && hasPageImages
+      const images = canSendImages ? await collectVisionImages(materialContext.pagesInSelection) : []
+
       const finalText = await runChat(mode, {
         apiKey,
         model,
-        materialContext,
+        materialContext: materialContext.context,
         history,
         signal: controller.signal,
+        images: images.length > 0 ? images : undefined,
         onDelta: (delta) => {
           acc += delta
           setStreamingText(acc)
@@ -269,6 +356,21 @@ export default function ChatView() {
           )}
         </div>
 
+        <div className="vision-toggle">
+          <label className={visionAvailable ? '' : 'is-disabled'}>
+            <input
+              type="checkbox"
+              checked={useVision}
+              disabled={!visionAvailable || isBusy}
+              onChange={(e) => setUseVision(e.target.checked)}
+            />{' '}
+            図も一緒に送る（API方式のみ）
+          </label>
+          {!visionAvailable && (
+            <p className="note">図の送信はAPI方式＋画像付きで取り込んだ教材のみ対応です</p>
+          )}
+        </div>
+
         <div className="quick-actions">
           {QUICK_ACTIONS.map((action) => (
             <button key={action} type="button" onClick={() => void send(action)} disabled={isBusy}>
@@ -302,6 +404,7 @@ export default function ChatView() {
           <div ref={logEndRef} />
         </div>
 
+        {emptyTextWarning && <p className="note">{EMPTY_TEXT_WARNING}</p>}
         {error && <p className="error-note">{error}</p>}
 
         <div className="chat-composer">

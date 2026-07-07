@@ -105,3 +105,15 @@
 .context-bar input[type='number'] {
   width: 5.5rem;
 }
+
+.vision-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-2);
+}
+
+.vision-toggle label.is-disabled {
+  color: var(--ink-soft);
+}

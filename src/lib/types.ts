@@ -10,12 +10,27 @@ export interface Material {
   pageCount: number
   chapters: Chapter[]
   createdAt: number
+  // 取り込み元。'pdf'=ブラウザでPDF解析（既定・省略時も pdf 扱い）、
+  // 'ocr-index'=スキャンPDFのOCR索引(_index)からインポート。
+  source?: 'pdf' | 'ocr-index'
+  // ローカルCLIモードでの再同期用: 本フォルダの絶対パス（ブリッジ直読み時のみ設定）。
+  sourceDir?: string
 }
 
 export interface PageText {
   materialId: string
   pageNumber: number
   text: string
+  // OCR索引由来で、文字が少なく図・表が主体のページ（manifest の low_text）。
+  // 画像を直接AIに見せる(Vision)判断や、UIの「図中心」表示に使う。
+  lowText?: boolean
+}
+
+// スキャンPDFのOCR索引ページ画像。Vision補完用（v3で追加・任意）。
+export interface PageImage {
+  materialId: string
+  pageNumber: number
+  jpegBase64: string // data部のみ（"data:image/jpeg;base64," プレフィックスは付けない）
 }
 
 export interface PlanItem {

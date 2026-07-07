@@ -10,6 +10,8 @@ import {
   getBatch,
   getDrillCourse,
   getMessages,
+  getPageImage,
+  getPageImagesByMaterial,
   getPages,
   getProblemsByBatch,
   getProblemsByCourse,
@@ -22,6 +24,7 @@ import {
   newId,
   saveBatchWithProblems,
   saveDrillCourse,
+  saveImportedMaterial,
   saveMaterial,
   savePlan,
   saveSession,
@@ -33,6 +36,7 @@ import type {
   DrillCourse,
   DrillProblem,
   Material,
+  PageImage,
   PageText,
   Plan,
 } from './types'
@@ -43,6 +47,10 @@ function makeMaterial(id: string, name = '教材'): Material {
 
 function makePages(materialId: string): PageText[] {
   return [1, 2, 3].map((n) => ({ materialId, pageNumber: n, text: `page ${n}` }))
+}
+
+function makeImages(materialId: string): PageImage[] {
+  return [1, 2].map((n) => ({ materialId, pageNumber: n, jpegBase64: `img${n}` }))
 }
 
 function makePlan(id: string, materialId: string): Plan {
@@ -131,6 +139,36 @@ describe('materials + pages', () => {
     expect(await listMaterials()).toHaveLength(0)
     expect(await getPages('m1')).toHaveLength(0)
     expect(await listPlans()).toHaveLength(0)
+  })
+})
+
+describe('OCR取り込み教材 + ページ画像', () => {
+  it('saveImportedMaterialで教材・ページ・画像を一括保存できる', async () => {
+    const material = makeMaterial('m1')
+    await saveImportedMaterial(material, makePages('m1'), makeImages('m1'))
+
+    expect(await listMaterials()).toHaveLength(1)
+    expect(await getPages('m1')).toHaveLength(3)
+    expect(await getPageImagesByMaterial('m1')).toHaveLength(2)
+    expect((await getPageImage('m1', 1))?.jpegBase64).toBe('img1')
+    expect(await getPageImage('m1', 3)).toBeUndefined()
+  })
+
+  it('教材削除でページ画像も消える（別教材の画像は無傷）', async () => {
+    await saveImportedMaterial(makeMaterial('m1'), makePages('m1'), makeImages('m1'))
+    await saveImportedMaterial(makeMaterial('m2'), makePages('m2'), makeImages('m2'))
+
+    await deleteMaterial('m1')
+
+    expect(await getPageImagesByMaterial('m1')).toHaveLength(0)
+    expect(await getPageImage('m1', 1)).toBeUndefined()
+    expect(await getPageImagesByMaterial('m2')).toHaveLength(2)
+  })
+
+  it('clearAllDataでページ画像も消える', async () => {
+    await saveImportedMaterial(makeMaterial('m1'), makePages('m1'), makeImages('m1'))
+    await clearAllData()
+    expect(await getPageImagesByMaterial('m1')).toHaveLength(0)
   })
 })
 

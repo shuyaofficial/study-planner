@@ -6,6 +6,7 @@ import type {
   DrillCourse,
   DrillProblem,
   Material,
+  PageImage,
   PageText,
   Plan,
 } from './types'
@@ -15,6 +16,11 @@ interface StudyDB extends DBSchema {
   pages: {
     key: [string, number]
     value: PageText
+    indexes: { 'by-material': string }
+  }
+  pageImages: {
+    key: [string, number]
+    value: PageImage
     indexes: { 'by-material': string }
   }
   plans: { key: string; value: Plan; indexes: { 'by-material': string } }
@@ -33,7 +39,7 @@ let dbPromise: Promise<IDBPDatabase<StudyDB>> | null = null
 
 function getDb(): Promise<IDBPDatabase<StudyDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<StudyDB>('study-planner', 2, {
+    dbPromise = openDB<StudyDB>('study-planner', 3, {
       upgrade(db, oldVersion) {
         if (oldVersion < 1) {
           db.createObjectStore('materials', { keyPath: 'id' })
@@ -54,6 +60,12 @@ function getDb(): Promise<IDBPDatabase<StudyDB>> {
           const problems = db.createObjectStore('drillProblems', { keyPath: 'id' })
           problems.createIndex('by-batch', 'batchId')
           problems.createIndex('by-course', 'courseId')
+        }
+        if (oldVersion < 3) {
+          const pageImages = db.createObjectStore('pageImages', {
+            keyPath: ['materialId', 'pageNumber'],
+          })
+          pageImages.createIndex('by-material', 'materialId')
         }
       },
     })
@@ -78,6 +90,23 @@ export async function saveMaterial(material: Material, pages: PageText[]): Promi
   ])
 }
 
+export async function saveImportedMaterial(
+  material: Material,
+  pages: PageText[],
+  images: PageImage[],
+): Promise<void> {
+  const db = await getDb()
+  const tx = db.transaction(['materials', 'pages', 'pageImages'], 'readwrite')
+  const pageStore = tx.objectStore('pages')
+  const imageStore = tx.objectStore('pageImages')
+  await Promise.all([
+    tx.objectStore('materials').put(material),
+    ...pages.map((page) => pageStore.put(page)),
+    ...images.map((image) => imageStore.put(image)),
+    tx.done,
+  ])
+}
+
 export async function listMaterials(): Promise<Material[]> {
   const db = await getDb()
   const all = await db.getAll('materials')
@@ -91,7 +120,7 @@ export async function getMaterial(id: string): Promise<Material | undefined> {
 
 export async function deleteMaterial(id: string): Promise<void> {
   const db = await getDb()
-  const tx = db.transaction(['materials', 'pages', 'plans'], 'readwrite')
+  const tx = db.transaction(['materials', 'pages', 'plans', 'pageImages'], 'readwrite')
   await tx.objectStore('materials').delete(id)
   const pageKeys = await tx.objectStore('pages').index('by-material').getAllKeys(id)
   for (const key of pageKeys) {
@@ -100,6 +129,10 @@ export async function deleteMaterial(id: string): Promise<void> {
   const planKeys = await tx.objectStore('plans').index('by-material').getAllKeys(id)
   for (const key of planKeys) {
     await tx.objectStore('plans').delete(key)
+  }
+  const imageKeys = await tx.objectStore('pageImages').index('by-material').getAllKeys(id)
+  for (const key of imageKeys) {
+    await tx.objectStore('pageImages').delete(key)
   }
   await tx.done
 }
@@ -115,6 +148,19 @@ export async function getPages(
     return db.getAll('pages', range)
   }
   return db.getAllFromIndex('pages', 'by-material', materialId)
+}
+
+export async function getPageImage(
+  materialId: string,
+  pageNumber: number,
+): Promise<PageImage | undefined> {
+  const db = await getDb()
+  return db.get('pageImages', [materialId, pageNumber])
+}
+
+export async function getPageImagesByMaterial(materialId: string): Promise<PageImage[]> {
+  const db = await getDb()
+  return db.getAllFromIndex('pageImages', 'by-material', materialId)
 }
 
 /* --- 計画 --- */
@@ -428,6 +474,7 @@ export async function clearAllData(): Promise<void> {
   const stores = [
     'materials',
     'pages',
+    'pageImages',
     'plans',
     'sessions',
     'messages',
