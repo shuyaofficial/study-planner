@@ -3,21 +3,39 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addMessage,
   clearAllData,
+  deleteDrillCourse,
   deleteMaterial,
   deleteSession,
   exportLogs,
+  getBatch,
+  getDrillCourse,
   getMessages,
   getPages,
+  getProblemsByBatch,
+  getProblemsByCourse,
   importLogs,
+  listBatchesByCourse,
+  listDrillCourses,
   listMaterials,
   listPlans,
   listSessions,
   newId,
+  saveBatchWithProblems,
+  saveDrillCourse,
   saveMaterial,
   savePlan,
   saveSession,
 } from './db'
-import type { ChatMessage, ChatSession, Material, PageText, Plan } from './types'
+import type {
+  ChatMessage,
+  ChatSession,
+  DrillBatch,
+  DrillCourse,
+  DrillProblem,
+  Material,
+  PageText,
+  Plan,
+} from './types'
 
 function makeMaterial(id: string, name = '教材'): Material {
   return { id, name, pageCount: 3, chapters: [], createdAt: Date.now() }
@@ -44,6 +62,49 @@ function makePlan(id: string, materialId: string): Plan {
 function makeSession(id: string): ChatSession {
   const now = Date.now()
   return { id, materialId: null, title: 'テスト', model: 'claude-sonnet-5', kind: 'chat', createdAt: now, updatedAt: now }
+}
+
+function makeCourse(id: string, updatedAt = Date.now()): DrillCourse {
+  return {
+    id,
+    name: '基本情報 午前',
+    totalProblems: 700,
+    rounds: 2,
+    batchSize: 10,
+    createdAt: updatedAt,
+    updatedAt,
+    goalDate: null,
+    studyDaysPerWeek: 7,
+    minutesPerProblem: null,
+  }
+}
+
+function makeBatch(id: string, courseId: string, batchNumber = 1): DrillBatch {
+  return {
+    id,
+    courseId,
+    round: 1,
+    batchNumber,
+    startProblemIndex: (batchNumber - 1) * 10 + 1,
+    startedAt: Date.now(),
+    finishedAt: null,
+    elapsedMs: 0,
+    status: 'input',
+  }
+}
+
+function makeProblem(id: string, batchId: string, courseId: string, indexInBatch: number): DrillProblem {
+  return {
+    id,
+    batchId,
+    courseId,
+    indexInBatch,
+    problemText: `問題 ${indexInBatch}`,
+    aiExplanation: '',
+    understood: false,
+    correct: null,
+    answeredAt: null,
+  }
 }
 
 beforeEach(async () => {
@@ -95,6 +156,54 @@ describe('sessions + messages', () => {
   })
 })
 
+describe('演習（drill）', () => {
+  it('コース・バッチ・問題の保存と取得ができる', async () => {
+    await saveDrillCourse(makeCourse('c1'))
+    await saveBatchWithProblems(makeBatch('b1', 'c1'), [
+      makeProblem('p1', 'b1', 'c1', 0),
+      makeProblem('p2', 'b1', 'c1', 1),
+    ])
+
+    expect(await listDrillCourses()).toHaveLength(1)
+    expect((await getDrillCourse('c1'))?.name).toBe('基本情報 午前')
+    expect((await getBatch('b1'))?.courseId).toBe('c1')
+
+    const byBatch = await getProblemsByBatch('b1')
+    expect(byBatch.map((p) => p.indexInBatch)).toEqual([0, 1])
+    expect(await getProblemsByCourse('c1')).toHaveLength(2)
+  })
+
+  it('コース一覧は updatedAt 降順、バッチ一覧は batchNumber 昇順', async () => {
+    await saveDrillCourse(makeCourse('old', 1000))
+    await saveDrillCourse(makeCourse('new', 2000))
+    expect((await listDrillCourses()).map((c) => c.id)).toEqual(['new', 'old'])
+
+    await saveBatchWithProblems(makeBatch('b2', 'new', 2), [])
+    await saveBatchWithProblems(makeBatch('b1', 'new', 1), [])
+    expect((await listBatchesByCourse('new')).map((b) => b.batchNumber)).toEqual([1, 2])
+  })
+
+  it('コース削除でバッチと問題もカスケード削除される', async () => {
+    await saveDrillCourse(makeCourse('c1'))
+    await saveBatchWithProblems(makeBatch('b1', 'c1'), [
+      makeProblem('p1', 'b1', 'c1', 0),
+      makeProblem('p2', 'b1', 'c1', 1),
+    ])
+    // 別コースは残す
+    await saveDrillCourse(makeCourse('c2'))
+    await saveBatchWithProblems(makeBatch('b2', 'c2'), [makeProblem('p3', 'b2', 'c2', 0)])
+
+    await deleteDrillCourse('c1')
+
+    expect(await getDrillCourse('c1')).toBeUndefined()
+    expect(await listBatchesByCourse('c1')).toHaveLength(0)
+    expect(await getProblemsByCourse('c1')).toHaveLength(0)
+    // 別コースは無傷
+    expect(await getDrillCourse('c2')).toBeDefined()
+    expect(await getProblemsByCourse('c2')).toHaveLength(1)
+  })
+})
+
 describe('export / import', () => {
   it('ラウンドトリップできる', async () => {
     await saveSession(makeSession('s1'))
@@ -102,6 +211,7 @@ describe('export / import', () => {
 
     const dump = await exportLogs()
     expect(dump.app).toBe('study-planner')
+    expect(dump.version).toBe(2)
     expect(dump.sessions).toHaveLength(1)
     expect(dump.messages).toHaveLength(1)
 
@@ -112,6 +222,34 @@ describe('export / import', () => {
     expect(count).toBe(1)
     expect(await listSessions()).toHaveLength(1)
     expect((await getMessages('s1'))[0].content).toBe('こんにちは')
+  })
+
+  it('演習ストアも含めてラウンドトリップできる', async () => {
+    await saveSession(makeSession('s1'))
+    await saveDrillCourse(makeCourse('c1'))
+    await saveBatchWithProblems(makeBatch('b1', 'c1'), [
+      makeProblem('p1', 'b1', 'c1', 0),
+      makeProblem('p2', 'b1', 'c1', 1),
+    ])
+
+    const dump = await exportLogs()
+    expect(dump.drillCourses).toHaveLength(1)
+    expect(dump.drillBatches).toHaveLength(1)
+    expect(dump.drillProblems).toHaveLength(2)
+
+    await clearAllData()
+    expect(await listDrillCourses()).toHaveLength(0)
+
+    await importLogs(dump)
+    expect(await listDrillCourses()).toHaveLength(1)
+    expect((await getBatch('b1'))?.courseId).toBe('c1')
+    expect(await getProblemsByBatch('b1')).toHaveLength(2)
+  })
+
+  it('演習配列のない v1 形式のエクスポートも問題なくインポートできる', async () => {
+    const v1Dump = { app: 'study-planner', version: 1, sessions: [], messages: [] }
+    await expect(importLogs(v1Dump)).resolves.toBe(0)
+    expect(await listDrillCourses()).toHaveLength(0)
   })
 
   it('不正なデータは拒否する', async () => {

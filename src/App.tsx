@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import MaterialsView from './features/materials/MaterialsView'
 import PlannerView from './features/planner/PlannerView'
+import DrillView from './features/drill/DrillView'
 import ChatView from './features/chat/ChatView'
 import LogsView from './features/logs/LogsView'
 import SettingsView from './features/settings/SettingsView'
@@ -8,6 +9,7 @@ import SettingsView from './features/settings/SettingsView'
 const TABS = [
   { id: 'plan', label: '計画' },
   { id: 'materials', label: '教材' },
+  { id: 'drill', label: '演習' },
   { id: 'chat', label: 'チャット' },
   { id: 'logs', label: 'ログ' },
   { id: 'settings', label: '設定' },
@@ -52,6 +54,7 @@ export default function App() {
       <main>
         {tab === 'plan' && <PlannerView />}
         {tab === 'materials' && <MaterialsView />}
+        {tab === 'drill' && <DrillView />}
         {tab === 'chat' && <ChatView />}
         {tab === 'logs' && <LogsView />}
         {tab === 'settings' && <SettingsView />}

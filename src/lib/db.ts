@@ -1,5 +1,14 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { ChatMessage, ChatSession, Material, PageText, Plan } from './types'
+import type {
+  ChatMessage,
+  ChatSession,
+  DrillBatch,
+  DrillCourse,
+  DrillProblem,
+  Material,
+  PageText,
+  Plan,
+} from './types'
 
 interface StudyDB extends DBSchema {
   materials: { key: string; value: Material }
@@ -11,24 +20,41 @@ interface StudyDB extends DBSchema {
   plans: { key: string; value: Plan; indexes: { 'by-material': string } }
   sessions: { key: string; value: ChatSession }
   messages: { key: string; value: ChatMessage; indexes: { 'by-session': string } }
+  drillCourses: { key: string; value: DrillCourse }
+  drillBatches: { key: string; value: DrillBatch; indexes: { 'by-course': string } }
+  drillProblems: {
+    key: string
+    value: DrillProblem
+    indexes: { 'by-batch': string; 'by-course': string }
+  }
 }
 
 let dbPromise: Promise<IDBPDatabase<StudyDB>> | null = null
 
 function getDb(): Promise<IDBPDatabase<StudyDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<StudyDB>('study-planner', 1, {
-      upgrade(db) {
-        db.createObjectStore('materials', { keyPath: 'id' })
-        const pages = db.createObjectStore('pages', {
-          keyPath: ['materialId', 'pageNumber'],
-        })
-        pages.createIndex('by-material', 'materialId')
-        const plans = db.createObjectStore('plans', { keyPath: 'id' })
-        plans.createIndex('by-material', 'materialId')
-        db.createObjectStore('sessions', { keyPath: 'id' })
-        const messages = db.createObjectStore('messages', { keyPath: 'id' })
-        messages.createIndex('by-session', 'sessionId')
+    dbPromise = openDB<StudyDB>('study-planner', 2, {
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          db.createObjectStore('materials', { keyPath: 'id' })
+          const pages = db.createObjectStore('pages', {
+            keyPath: ['materialId', 'pageNumber'],
+          })
+          pages.createIndex('by-material', 'materialId')
+          const plans = db.createObjectStore('plans', { keyPath: 'id' })
+          plans.createIndex('by-material', 'materialId')
+          db.createObjectStore('sessions', { keyPath: 'id' })
+          const messages = db.createObjectStore('messages', { keyPath: 'id' })
+          messages.createIndex('by-session', 'sessionId')
+        }
+        if (oldVersion < 2) {
+          db.createObjectStore('drillCourses', { keyPath: 'id' })
+          const batches = db.createObjectStore('drillBatches', { keyPath: 'id' })
+          batches.createIndex('by-course', 'courseId')
+          const problems = db.createObjectStore('drillProblems', { keyPath: 'id' })
+          problems.createIndex('by-batch', 'batchId')
+          problems.createIndex('by-course', 'courseId')
+        }
       },
     })
   }
@@ -150,24 +176,109 @@ export async function getAllMessages(): Promise<ChatMessage[]> {
   return all.sort((a, b) => a.timestamp - b.timestamp)
 }
 
+/* --- 演習 --- */
+
+export async function saveDrillCourse(course: DrillCourse): Promise<void> {
+  const db = await getDb()
+  await db.put('drillCourses', course)
+}
+
+export async function listDrillCourses(): Promise<DrillCourse[]> {
+  const db = await getDb()
+  const all = await db.getAll('drillCourses')
+  return all.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function getDrillCourse(id: string): Promise<DrillCourse | undefined> {
+  const db = await getDb()
+  return db.get('drillCourses', id)
+}
+
+export async function deleteDrillCourse(id: string): Promise<void> {
+  const db = await getDb()
+  const tx = db.transaction(['drillCourses', 'drillBatches', 'drillProblems'], 'readwrite')
+  await tx.objectStore('drillCourses').delete(id)
+  const batchKeys = await tx.objectStore('drillBatches').index('by-course').getAllKeys(id)
+  for (const key of batchKeys) {
+    await tx.objectStore('drillBatches').delete(key)
+  }
+  const problemKeys = await tx.objectStore('drillProblems').index('by-course').getAllKeys(id)
+  for (const key of problemKeys) {
+    await tx.objectStore('drillProblems').delete(key)
+  }
+  await tx.done
+}
+
+export async function saveDrillBatch(batch: DrillBatch): Promise<void> {
+  const db = await getDb()
+  await db.put('drillBatches', batch)
+}
+
+export async function listBatchesByCourse(courseId: string): Promise<DrillBatch[]> {
+  const db = await getDb()
+  const all = await db.getAllFromIndex('drillBatches', 'by-course', courseId)
+  return all.sort((a, b) => a.batchNumber - b.batchNumber)
+}
+
+export async function getBatch(id: string): Promise<DrillBatch | undefined> {
+  const db = await getDb()
+  return db.get('drillBatches', id)
+}
+
+export async function saveDrillProblem(problem: DrillProblem): Promise<void> {
+  const db = await getDb()
+  await db.put('drillProblems', problem)
+}
+
+export async function getProblemsByBatch(batchId: string): Promise<DrillProblem[]> {
+  const db = await getDb()
+  const all = await db.getAllFromIndex('drillProblems', 'by-batch', batchId)
+  return all.sort((a, b) => a.indexInBatch - b.indexInBatch)
+}
+
+export async function getProblemsByCourse(courseId: string): Promise<DrillProblem[]> {
+  const db = await getDb()
+  return db.getAllFromIndex('drillProblems', 'by-course', courseId)
+}
+
+export async function saveBatchWithProblems(
+  batch: DrillBatch,
+  problems: DrillProblem[],
+): Promise<void> {
+  const db = await getDb()
+  const tx = db.transaction(['drillBatches', 'drillProblems'], 'readwrite')
+  const problemStore = tx.objectStore('drillProblems')
+  await Promise.all([
+    tx.objectStore('drillBatches').put(batch),
+    ...problems.map((problem) => problemStore.put(problem)),
+    tx.done,
+  ])
+}
+
 /* --- エクスポート / インポート --- */
 
 export interface LogExport {
   app: 'study-planner'
-  version: 1
+  version: 2
   exportedAt: string
   sessions: ChatSession[]
   messages: ChatMessage[]
+  drillCourses?: DrillCourse[]
+  drillBatches?: DrillBatch[]
+  drillProblems?: DrillProblem[]
 }
 
 export async function exportLogs(): Promise<LogExport> {
   const db = await getDb()
   return {
     app: 'study-planner',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     sessions: await db.getAll('sessions'),
     messages: await db.getAll('messages'),
+    drillCourses: await db.getAll('drillCourses'),
+    drillBatches: await db.getAll('drillBatches'),
+    drillProblems: await db.getAll('drillProblems'),
   }
 }
 
@@ -201,6 +312,55 @@ function isValidMessage(value: unknown): value is ChatMessage {
   )
 }
 
+function isValidDrillCourse(value: unknown): value is DrillCourse {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.length > 0 &&
+    typeof value.name === 'string' &&
+    typeof value.totalProblems === 'number' &&
+    typeof value.rounds === 'number' &&
+    typeof value.batchSize === 'number' &&
+    typeof value.createdAt === 'number' &&
+    typeof value.updatedAt === 'number' &&
+    (value.goalDate === null || typeof value.goalDate === 'string') &&
+    typeof value.studyDaysPerWeek === 'number' &&
+    (value.minutesPerProblem === null || typeof value.minutesPerProblem === 'number')
+  )
+}
+
+function isValidDrillBatch(value: unknown): value is DrillBatch {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.length > 0 &&
+    typeof value.courseId === 'string' &&
+    typeof value.round === 'number' &&
+    typeof value.batchNumber === 'number' &&
+    typeof value.startProblemIndex === 'number' &&
+    typeof value.startedAt === 'number' &&
+    (value.finishedAt === null || typeof value.finishedAt === 'number') &&
+    typeof value.elapsedMs === 'number' &&
+    (value.status === 'input' || value.status === 'testing' || value.status === 'done')
+  )
+}
+
+function isValidDrillProblem(value: unknown): value is DrillProblem {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    value.id.length > 0 &&
+    typeof value.batchId === 'string' &&
+    typeof value.courseId === 'string' &&
+    typeof value.indexInBatch === 'number' &&
+    typeof value.problemText === 'string' &&
+    typeof value.aiExplanation === 'string' &&
+    typeof value.understood === 'boolean' &&
+    (value.correct === null || typeof value.correct === 'boolean') &&
+    (value.answeredAt === null || typeof value.answeredAt === 'number')
+  )
+}
+
 export async function importLogs(data: unknown): Promise<number> {
   if (
     !isRecord(data) ||
@@ -210,6 +370,11 @@ export async function importLogs(data: unknown): Promise<number> {
   ) {
     throw new Error('学習手帳のエクスポートファイルではありません。')
   }
+  // 演習ストアは任意（v1 エクスポートには存在しない）。
+  const drillCoursesRaw = Array.isArray(data.drillCourses) ? data.drillCourses : []
+  const drillBatchesRaw = Array.isArray(data.drillBatches) ? data.drillBatches : []
+  const drillProblemsRaw = Array.isArray(data.drillProblems) ? data.drillProblems : []
+
   // 書き込みを始める前に全レコードを検証する（不正データでトランザクションを壊さない）
   const badSession = data.sessions.findIndex((s) => !isValidSession(s))
   if (badSession !== -1) {
@@ -219,16 +384,40 @@ export async function importLogs(data: unknown): Promise<number> {
   if (badMessage !== -1) {
     throw new Error(`インポートファイルの${badMessage + 1}件目のメッセージが壊れています。`)
   }
+  const badCourse = drillCoursesRaw.findIndex((c) => !isValidDrillCourse(c))
+  if (badCourse !== -1) {
+    throw new Error(`インポートファイルの${badCourse + 1}件目の演習コースが壊れています。`)
+  }
+  const badBatch = drillBatchesRaw.findIndex((b) => !isValidDrillBatch(b))
+  if (badBatch !== -1) {
+    throw new Error(`インポートファイルの${badBatch + 1}件目の演習バッチが壊れています。`)
+  }
+  const badProblem = drillProblemsRaw.findIndex((p) => !isValidDrillProblem(p))
+  if (badProblem !== -1) {
+    throw new Error(`インポートファイルの${badProblem + 1}件目の演習問題が壊れています。`)
+  }
   const sessions = data.sessions as ChatSession[]
   const messages = data.messages as ChatMessage[]
+  const drillCourses = drillCoursesRaw as DrillCourse[]
+  const drillBatches = drillBatchesRaw as DrillBatch[]
+  const drillProblems = drillProblemsRaw as DrillProblem[]
 
   const db = await getDb()
-  const tx = db.transaction(['sessions', 'messages'], 'readwrite')
+  const tx = db.transaction(
+    ['sessions', 'messages', 'drillCourses', 'drillBatches', 'drillProblems'],
+    'readwrite',
+  )
   const sessionStore = tx.objectStore('sessions')
   const messageStore = tx.objectStore('messages')
+  const courseStore = tx.objectStore('drillCourses')
+  const batchStore = tx.objectStore('drillBatches')
+  const problemStore = tx.objectStore('drillProblems')
   await Promise.all([
     ...sessions.map((s) => sessionStore.put(s)),
     ...messages.map((m) => messageStore.put(m)),
+    ...drillCourses.map((c) => courseStore.put(c)),
+    ...drillBatches.map((b) => batchStore.put(b)),
+    ...drillProblems.map((p) => problemStore.put(p)),
     tx.done,
   ])
   return sessions.length
@@ -236,7 +425,16 @@ export async function importLogs(data: unknown): Promise<number> {
 
 export async function clearAllData(): Promise<void> {
   const db = await getDb()
-  const stores = ['materials', 'pages', 'plans', 'sessions', 'messages'] as const
+  const stores = [
+    'materials',
+    'pages',
+    'plans',
+    'sessions',
+    'messages',
+    'drillCourses',
+    'drillBatches',
+    'drillProblems',
+  ] as const
   const tx = db.transaction(stores, 'readwrite')
   for (const store of stores) {
     await tx.objectStore(store).clear()

@@ -1,18 +1,25 @@
 :root {
-  /* 紙とインク — DESIGN.md 参照 */
-  --paper: oklch(97.5% 0.008 95);
-  --paper-raised: oklch(99% 0.005 95);
-  --ink: oklch(24% 0.015 75);
-  --ink-soft: oklch(45% 0.012 75);
-  --rule: oklch(88% 0.01 90);
-  --indigo: oklch(42% 0.085 265);
-  --indigo-hover: oklch(36% 0.09 265);
-  --indigo-soft: oklch(93% 0.02 265);
-  --marker: oklch(90% 0.12 95);
-  --red-pen: oklch(52% 0.17 25);
-  --red-pen-soft: oklch(95% 0.03 25);
+  /* カービィ風「ぷにまる」— DESIGN.md 参照 */
+  --paper: #FFF4FA;
+  --paper-raised: #FFFFFF;
+  --paper-alt: #FFE9F4;
+  --ink: #5A3D52;
+  --ink-soft: #A67E97;
+  --rule: #FFD3E8;
+  --indigo: #FF9ED2;
+  --indigo-hover: #FF90CB;
+  --indigo-soft: #FFE9F4;
+  --brand-ink: #5A3D52;
+  --accent-cyan: #A0E7FF;
+  --accent-yellow: #FFF3A0;
+  --marker: #FFF3A0;
+  --red-pen: #EF4444;
+  --red-pen-soft: #FEE2E2;
+  --ok: #10B981;
+  --warn: #F59E0B;
+  --info: #3B82F6;
 
-  --font-serif: 'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif;
+  --font-serif: 'Hiragino Maru Gothic ProN', 'Yu Gothic Rounded', 'Hiragino Sans', system-ui, sans-serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
 
   --text-sm: 0.8125rem;
@@ -26,9 +33,12 @@
   --space-4: 2rem;
   --space-section: clamp(2rem, 1.2rem + 3vw, 3.5rem);
 
-  --radius-card: 10px;
-  --radius-btn: 8px;
-  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.04), 0 4px 16px oklch(0% 0 0 / 0.06);
+  --radius-card: 22px;
+  --radius-btn: 16px;
+  --radius-lg: 32px;
+  --radius-pill: 999px;
+  --shadow-card: 0 6px 0 rgba(255, 158, 210, 0.35);
+  --shadow-deep: 0 14px 30px rgba(255, 158, 210, 0.35);
 
   --duration-fast: 150ms;
   --duration-normal: 280ms;

@@ -4,29 +4,34 @@ import {
   getApiKey,
   getConnectionMode,
   getModel,
+  getTutorPersona,
   setApiKey,
   setConnectionMode,
   setModel,
+  setTutorPersona,
   type ConnectionMode,
 } from '../../lib/settings'
 import { DEFAULT_MODEL, MODELS } from '../../lib/anthropic'
+import { DEFAULT_TUTOR_PERSONA } from '../drill/persona'
 
 export default function SettingsView() {
   const [apiKeyInput, setApiKeyInput] = useState(() => getApiKey())
   const [showKey, setShowKey] = useState(false)
   const [model, setModelState] = useState(() => getModel() || DEFAULT_MODEL)
   const [mode, setModeState] = useState<ConnectionMode>(() => getConnectionMode())
+  const [persona, setPersonaState] = useState(() => getTutorPersona())
   const [notice, setNotice] = useState('')
 
   function handleSave() {
     setApiKey(apiKeyInput.trim())
     setModel(model)
     setConnectionMode(mode)
+    setTutorPersona(persona)
     setNotice('保存しました。')
   }
 
   async function handleClearAll() {
-    if (!window.confirm('教材・計画・チャットログをすべて削除します。よろしいですか？')) return
+    if (!window.confirm('教材・計画・チャットログ・演習データをすべて削除します。よろしいですか？')) return
     if (!window.confirm('この操作は取り消せません。本当に削除しますか？')) return
     await clearAllData()
     setNotice('すべてのデータを削除しました。')
@@ -123,6 +128,33 @@ export default function SettingsView() {
         </div>
       </section>
 
+      <section className="section">
+        <h2>AI家庭教師（演習）</h2>
+        <div className="card">
+          <p className="note" style={{ marginTop: 0 }}>
+            演習タブでAIに解説させるときの役割設定（システムプロンプト）です。問題文を貼るだけで、
+            この指示が裏側で自動的に適用されるので、毎回指示文を打つ必要がありません。
+            自分に合う説明のクセに調整できます。「既定に戻す」で標準の家庭教師に戻せます。
+          </p>
+          <textarea
+            value={persona}
+            onChange={(e) => setPersonaState(e.target.value)}
+            rows={8}
+            style={{ width: '100%' }}
+            aria-label="AI家庭教師の役割設定"
+          />
+          <div style={{ marginTop: 'var(--space-2)' }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPersonaState(DEFAULT_TUTOR_PERSONA)}
+            >
+              既定に戻す
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div style={{ marginTop: 'var(--space-3)', display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
         <button type="button" className="btn" onClick={handleSave}>
           設定を保存
@@ -148,7 +180,7 @@ export default function SettingsView() {
         <h2>データ管理</h2>
         <div className="card">
           <p className="note" style={{ marginTop: 0 }}>
-            教材・計画・ログはすべてこの端末のブラウザ（IndexedDB）に保存されています。
+            教材・計画・ログ・演習の記録はすべてこの端末のブラウザ（IndexedDB）に保存されています。
             ブラウザのサイトデータ削除で消えるため、大事なログはログタブからJSONエクスポートしてください。
           </p>
           <button type="button" className="btn btn-danger" onClick={() => void handleClearAll()}>

@@ -35,6 +35,7 @@ export interface StreamChatOptions {
   history: ChatTurn[]
   onDelta: (text: string) => void
   signal?: AbortSignal
+  systemPrompt?: string
 }
 
 type SdkModule = typeof import('@anthropic-ai/sdk')
@@ -76,7 +77,8 @@ export async function streamChat(options: StreamChatOptions): Promise<string> {
 
   // キャッシュ効率のため、安定部（基本指示→教材コンテキスト）を先頭に置き、
   // 教材ブロック末尾に cache_control を付けて連続チャットの入力コストを下げる。
-  const system: AnthropicType.TextBlockParam[] = [{ type: 'text', text: BASE_SYSTEM }]
+  const base = options.systemPrompt ?? BASE_SYSTEM
+  const system: AnthropicType.TextBlockParam[] = [{ type: 'text', text: base }]
   if (options.materialContext) {
     system.push({
       type: 'text',
@@ -135,9 +137,8 @@ function renderHistoryAsPrompt(history: ChatTurn[]): string {
 }
 
 export async function streamChatViaLocalCli(options: StreamChatOptions): Promise<string> {
-  const system = options.materialContext
-    ? `${BASE_SYSTEM}\n\n${options.materialContext}`
-    : BASE_SYSTEM
+  const base = options.systemPrompt ?? BASE_SYSTEM
+  const system = options.materialContext ? `${base}\n\n${options.materialContext}` : base
 
   let response: Response
   try {

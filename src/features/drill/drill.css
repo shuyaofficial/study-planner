@@ -1,0 +1,286 @@
+/* 演習（10問高速回転ループ勉強法）専用スタイル */
+
+.drill-course-bar {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.drill-runner-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.drill-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--indigo);
+}
+
+.drill-phase {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.drill-problem-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.drill-problem-label textarea {
+  resize: vertical;
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+
+.check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.drill-explanation {
+  background: var(--indigo-soft);
+  border-radius: var(--radius-card);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.drill-explanation > :first-child {
+  margin-top: 0;
+}
+
+.drill-explanation > :last-child {
+  margin-bottom: 0;
+}
+
+/* --- テストフェーズ --- */
+
+.drill-test-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.drill-test-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: var(--space-2);
+}
+
+.drill-test-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+
+.drill-test-buttons {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.drill-grade-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-btn);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  border: 2px solid var(--rule);
+  background: var(--paper-raised);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.drill-grade-btn:hover {
+  transform: translateY(-2px);
+}
+
+.drill-grade-ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.drill-grade-ok.selected {
+  background: var(--accent-yellow);
+  border-color: var(--ok);
+}
+
+.drill-grade-ng {
+  color: var(--red-pen);
+  border-color: var(--red-pen);
+}
+
+.drill-grade-ng.selected {
+  background: var(--red-pen-soft);
+  border-color: var(--red-pen);
+}
+
+/* --- 結果カード --- */
+
+.drill-result-card {
+  text-align: center;
+  padding: var(--space-4);
+}
+
+.drill-result-score {
+  font-size: 2.4rem;
+  font-weight: 800;
+  font-family: var(--font-serif);
+  color: var(--indigo);
+  font-variant-numeric: tabular-nums;
+}
+
+.drill-result-meta {
+  color: var(--ink-soft);
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.drill-result-card.drill-celebrate {
+  background: linear-gradient(180deg, var(--paper-raised), var(--indigo-soft));
+  box-shadow: var(--shadow-deep);
+  animation: drill-bounce var(--duration-normal) var(--ease-out);
+}
+
+.drill-result-card.drill-celebrate .drill-result-score {
+  color: var(--accent-yellow);
+  -webkit-text-stroke: 1px var(--indigo);
+}
+
+@keyframes drill-bounce {
+  0% {
+    transform: scale(0.94);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* --- ダッシュボード --- */
+
+.drill-dashboard-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.drill-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 5rem;
+}
+
+.drill-stat-value {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.drill-stat-unit {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  margin-left: 0.15em;
+  color: var(--ink-soft);
+}
+
+.drill-stat-label {
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.drill-pace-trend {
+  margin: var(--space-3) 0;
+}
+
+.drill-sparkline {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 3rem;
+}
+
+.drill-sparkline-bar {
+  flex: 1;
+  min-width: 4px;
+  background: var(--accent-cyan);
+  border-radius: 3px 3px 0 0;
+}
+
+.drill-dashboard.drill-celebrate {
+  box-shadow: var(--shadow-deep);
+}
+
+.drill-weak-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.drill-weak-item {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: var(--space-2);
+}
+
+.drill-weak-toggle {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+
+.drill-weak-toggle:hover {
+  color: var(--indigo);
+}
+
+.drill-weak-explanation {
+  margin-top: var(--space-2);
+  background: var(--red-pen-soft);
+  border-radius: var(--radius-btn);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.drill-weak-explanation > :first-child {
+  margin-top: 0;
+}
+
+.drill-weak-explanation > :last-child {
+  margin-bottom: 0;
+}
+
+.drill-goal-result {
+  margin: var(--space-2) 0 var(--space-3);
+}

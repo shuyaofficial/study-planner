@@ -21,7 +21,7 @@ h1,
 h2,
 h3 {
   font-family: var(--font-serif);
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.35;
   margin: 0;
 }
@@ -48,7 +48,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--indigo);
+  outline: 3px solid var(--indigo);
   outline-offset: 2px;
 }
 
@@ -66,7 +66,7 @@ button:focus-visible {
   align-items: baseline;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3) 0 var(--space-2);
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 2px solid var(--rule);
 }
 
 .app-title {
@@ -93,17 +93,20 @@ button:focus-visible {
   color: var(--ink-soft);
   text-decoration: none;
   padding: 0.3rem 0.7rem;
-  border-radius: var(--radius-btn);
+  border-radius: var(--radius-pill);
   white-space: nowrap;
-  transition: background var(--duration-fast) var(--ease-out);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
 .tab-nav a:hover {
   background: var(--indigo-soft);
+  transform: translateY(-1px);
 }
 
 .tab-nav a.active {
-  color: var(--paper-raised);
+  color: var(--brand-ink);
   background: var(--indigo);
 }
 
@@ -120,7 +123,7 @@ button:focus-visible {
 
 .card {
   background: var(--paper-raised);
-  border: 1px solid var(--rule);
+  border: 2px solid var(--rule);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   padding: var(--space-3);
@@ -133,15 +136,18 @@ button:focus-visible {
   border: 1px solid var(--indigo);
   border-radius: var(--radius-btn);
   background: var(--indigo);
-  color: var(--paper-raised);
+  color: var(--brand-ink);
   padding: 0.45rem 1rem;
   transition:
     transform var(--duration-fast) var(--ease-out),
-    background var(--duration-fast) var(--ease-out);
+    background var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .btn:hover {
   background: var(--indigo-hover);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card);
 }
 
 .btn:active {
@@ -237,8 +243,8 @@ button:focus-visible {
 
 /* 手帳風チェックボックス */
 .check {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   accent-color: var(--indigo);
 }
 
